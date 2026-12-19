@@ -31,6 +31,8 @@ def _make_registry(basics_df=None, sessions_df=None):
         "unique_genotypes": MagicMock(),
         "asset_basics": MagicMock(return_value=basics_df),
         "source_data": MagicMock(),
+        "asset_locator": MagicMock(),
+        "subject_assets": MagicMock(),
         "metadata_core": MagicMock(),
         "raw_to_derived": MagicMock(),
         "quality_control": MagicMock(),
@@ -129,7 +131,7 @@ def test_asset_basics_job_registers_and_publishes(mock_registry, mock_backend):
     mock_registry["asset_basics"].assert_called_once_with(force_update=True)
     mock_registry["source_data"].assert_called_once_with(force_update=True)
     published = {c[0][0] for c in mock_backend.put_registry_fragment.call_args_list}
-    assert published == {"asset_basics", "source_data"}
+    assert published == {"asset_basics", "source_data", "subject_assets", "asset_locator"}
 
 
 # --- fast job ----------------------------------------------------------------

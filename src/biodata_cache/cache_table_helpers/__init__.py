@@ -28,6 +28,7 @@ from biodata_cache.cache_table_helpers import (  # noqa: F401
     record_consistency,
     source_data,
     storage_lens,
+    subject_assets,
     time_to_qc,
     unique_genotypes,
     unique_project_names,

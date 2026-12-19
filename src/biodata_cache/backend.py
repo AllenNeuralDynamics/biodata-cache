@@ -669,17 +669,30 @@ class S3Backend(Backend):
             ).to_json()
         )
 
-    def list_registry_fragments(self) -> list[str]:  # pragma: no cover
-        """Return the JSON strings of every registry fragment for the active version."""
+    def _registry_objects(self):
+        """Yield each fragment with the ETag of the bytes actually read."""
         paginator = self.s3_client.get_paginator("list_objects_v2")
-        fragments = []
         for page in paginator.paginate(Bucket=self.bucket, Prefix=self._registry_prefix()):
             for obj in page.get("Contents", []):
-                if not obj["Key"].endswith(".json"):
-                    continue
-                response = self.s3_client.get_object(Bucket=self.bucket, Key=obj["Key"])
-                fragments.append(response["Body"].read().decode())
-        return fragments
+                key = obj["Key"]
+                if key.endswith(".json"):
+                    response = self.s3_client.get_object(Bucket=self.bucket, Key=key)
+                    yield key, response.get("ETag", "").strip('"'), response["Body"].read().decode()
+
+    def list_registry_fragments(self) -> list[str]:  # pragma: no cover
+        """Return the JSON strings of every registry fragment for the active version."""
+        return [body for _, _, body in self._registry_objects()]
+
+    def publish_registry_snapshot(self) -> None:
+        """Bundle fragments for browsers that validate them against the live S3 listing."""
+        snapshot = {key: {"etag": etag, "table": json.loads(body)} for key, etag, body in self._registry_objects()}
+        self.s3_client.put_object(
+            Bucket=self.bucket,
+            Key=f"{_CACHE_ROOT}/{_VERSION_FOLDER}/registry_snapshot.json",
+            Body=json.dumps(snapshot, separators=(",", ":")).encode(),
+            ContentType="application/json",
+            CacheControl=_CACHE_CONTROL_REVALIDATE,
+        )
 
     def clear_registry(self) -> None:  # pragma: no cover
         """Delete every registry fragment for the active version."""

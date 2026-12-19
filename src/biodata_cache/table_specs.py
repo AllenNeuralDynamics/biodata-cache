@@ -91,6 +91,23 @@ TABLE_SPECS = (
         sync_job="asset_basics",
     ),
     TableSpec(
+        key="locator",
+        name="asset_locator",
+        description="Asset, subject and project navigation index",
+        table_type=CacheTableType.metadata,
+        columns_factory="biodata_cache.cache_table_helpers.subject_assets.locator_columns",
+        sync_job="asset_basics",
+    ),
+    TableSpec(
+        key="subject_assets",
+        name="subject_assets",
+        description="Subject assets with source names grouped by subject bucket",
+        table_type=CacheTableType.asset,
+        columns_factory="biodata_cache.cache_table_helpers.subject_assets.subject_columns",
+        partition_key="bucket_id",
+        sync_job="asset_basics",
+    ),
+    TableSpec(
         key="core",
         name="metadata_core",
         description="Presence of core AIND metadata files for each asset",

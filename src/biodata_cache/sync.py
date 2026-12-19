@@ -21,6 +21,7 @@ import logging
 import os
 from collections.abc import Callable
 
+from .backend import S3Backend
 from .cache_table_helpers.cell_by_everything import build_cell_by_everything
 from .cache_table_helpers.platform_qc import PLATFORMS
 from .cache_table_helpers.shared.cloudwatch_utils import build_all_operations
@@ -115,10 +116,19 @@ def _job_asset_basics() -> None:
     A full reset is achieved by bumping the cache version (fresh version folder).
     """
     BACKEND.register_version()
-    TABLE_REGISTRY[NAMES["basics"]](force_update=True)
+    basics = TABLE_REGISTRY[NAMES["basics"]](force_update=True)
     publish_registry_fragment(NAMES["basics"])
-    TABLE_REGISTRY[NAMES["d2r"]](force_update=True)
+    sources = TABLE_REGISTRY[NAMES["d2r"]](force_update=True)
     publish_registry_fragment(NAMES["d2r"])
+    TABLE_REGISTRY["subject_assets"](force_update=True, basics=basics, sources=sources)
+    publish_registry_fragment("subject_assets")
+    TABLE_REGISTRY["asset_locator"](force_update=True, basics=basics)
+    publish_registry_fragment("asset_locator")
+    if isinstance(BACKEND, S3Backend):
+        try:
+            BACKEND.publish_registry_snapshot()
+        except Exception:
+            logging.warning("Registry snapshot unavailable; individual fragments remain available", exc_info=True)
 
 
 def _job_fast() -> None:

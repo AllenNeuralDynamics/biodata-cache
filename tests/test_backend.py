@@ -1,5 +1,6 @@
 """Unit tests for biodata_cache.backend module."""
 
+import json
 import unittest
 from io import BytesIO
 from unittest.mock import MagicMock, patch
@@ -616,3 +617,15 @@ def test_write_chunk_uses_the_same_sidecar_dedup():
         backend.write_chunk("platform_pophys/p1", frame, chunk)
 
     assert len(_sidecar_puts(backend)) == 1
+
+
+def test_registry_snapshot_uses_downloaded_etag():
+    backend = _sidecar_backend()
+    client = backend.s3_client
+    key = f"data-asset-cache/{_VF}/cache_registry/example.json"
+    client.get_paginator.return_value.paginate.return_value = [{"Contents": [{"Key": key, "ETag": "old"}]}]
+    client.get_object.return_value = {"ETag": '"new"', "Body": BytesIO(b'{"name":"example"}')}
+    backend.publish_registry_snapshot()
+    upload = client.put_object.call_args.kwargs
+    assert upload["Key"] == f"data-asset-cache/{_VF}/registry_snapshot.json"
+    assert json.loads(upload["Body"]) == {key: {"etag": "new", "table": {"name": "example"}}}
