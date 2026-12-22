@@ -156,6 +156,12 @@ def _job_qc() -> None:
     publish_registry_fragment(NAMES["qc"])
 
 
+def _job_analysis_qc() -> None:
+    """Build the analysis quality_control table from the analysis DocDB collections."""
+    TABLE_REGISTRY[NAMES["analysis_qc"]](force_update=True, return_df=False)
+    publish_registry_fragment(NAMES["analysis_qc"])
+
+
 def _job_qc_status() -> None:
     """Build the API-only per-asset modality and stage QC status table."""
     TABLE_REGISTRY[NAMES["qc_status"]](force_update=True)
@@ -456,6 +462,7 @@ JOBS: dict[str, Callable[[], None]] = {
     "storage_lens": _job_storage_lens,
     "qc": _job_qc,
     "qc_status": _job_qc_status,
+    "analysis_qc": _job_analysis_qc,
     "smartspim": _job_smartspim,
     "exaspim": _job_exaspim,
     "exaspim_intermediates": _job_exaspim_intermediates,
@@ -536,6 +543,7 @@ def update_all_tables(fast: bool = True, slow: bool = True) -> None:
             "storage_lens",
             "qc",
             "qc_status",
+            "analysis_qc",
             "smartspim",
             "exaspim",
             "df",
