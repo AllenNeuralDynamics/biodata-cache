@@ -291,6 +291,28 @@ def test_s3_write_qc_metadata(mock_boto3_client):
 
 
 @patch("biodata_cache.backend.boto3.client")
+def test_s3_write_partition_file_uses_the_given_file_name(mock_boto3_client):
+    mock_s3_client = MagicMock()
+    mock_boto3_client.return_value = mock_s3_client
+    backend = S3Backend()
+    backend.write_partition_file("analysis_quality_control/project_a", pd.DataFrame({"name": ["m"]}), "abc123")
+    parquet_call = mock_s3_client.put_object.call_args_list[0][1]
+    assert (
+        parquet_call["Key"]
+        == f"data-asset-cache/{_VF}/analysis_quality_control/analysis_collection=project_a/abc123.pqt"
+    )
+    backend.write_chunk("qc/subject123", pd.DataFrame({"metric": ["v"]}), 3)
+    chunk_keys = [call[1]["Key"] for call in mock_s3_client.put_object.call_args_list]
+    assert f"data-asset-cache/{_VF}/qc/raw_asset_name=subject123/data_0003.pqt" in chunk_keys
+
+
+@pytest.mark.parametrize("file_stem", ["", "a/b", "a\\b", ".", ".."])
+def test_write_partition_file_rejects_unsafe_names(file_stem):
+    with pytest.raises(ValueError, match="Invalid partition file name"):
+        MemoryBackend().write_partition_file("qc/subject123", pd.DataFrame({"m": [1]}), file_stem)
+
+
+@patch("biodata_cache.backend.boto3.client")
 def test_s3_write_platform_qc_metadata(mock_boto3_client):
     mock_s3_client = MagicMock()
     mock_boto3_client.return_value = mock_s3_client
@@ -322,7 +344,7 @@ def test_s3_read_partitioned_table(mock_boto3_client, mock_duckdb_query):
     expected_df = pd.DataFrame({"metric": ["a"]})
     mock_duckdb_query.return_value = expected_df
     result = S3Backend().read("qc/subject123")
-    assert f"data-asset-cache/{_VF}/qc/raw_asset_name=subject123/data*.pqt" in mock_duckdb_query.call_args[0][0]
+    assert f"data-asset-cache/{_VF}/qc/raw_asset_name=subject123/*.pqt" in mock_duckdb_query.call_args[0][0]
     pd.testing.assert_frame_equal(result, expected_df)
 
 
