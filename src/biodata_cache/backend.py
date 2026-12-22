@@ -110,6 +110,12 @@ def _empty_filtered_result(
     return (result, 0) if include_total else result
 
 
+def _validate_file_stem(file_stem: str) -> None:
+    """Reject partition file names that are empty or would escape the partition folder."""
+    if not file_stem or "/" in file_stem or "\\" in file_stem or file_stem in (".", ".."):
+        raise ValueError(f"Invalid partition file name: {file_stem!r}")
+
+
 def _cache_control_for_table(table_name: str) -> str:
     """Return the S3 cache policy for a table or table partition."""
     base_name = table_name.split("/", 1)[0]
@@ -335,7 +341,7 @@ class S3Backend(Backend):
         if "/" in table_name:
             base, value = table_name.split("/", 1)
             partition_key = HIVE_PARTITION_KEYS[base]
-            return f"{_CACHE_ROOT}/{_VERSION_FOLDER}/{base}/{partition_key}={value}/data*.pqt"
+            return f"{_CACHE_ROOT}/{_VERSION_FOLDER}/{base}/{partition_key}={value}/*.pqt"
         return f"{_CACHE_ROOT}/{_VERSION_FOLDER}/{table_name}.pqt"
 
     def _parquet_uri(self, table_name: str) -> str:
@@ -489,10 +495,15 @@ class S3Backend(Backend):
 
     def write_chunk(self, table_name: str, data: pd.DataFrame, chunk_idx: int) -> None:
         """Append one numbered parquet chunk to a hive partition."""
+        self.write_partition_file(table_name, data, f"data_{chunk_idx:04d}")
+
+    def write_partition_file(self, table_name: str, data: pd.DataFrame, file_stem: str) -> None:
+        """Write ``<file_stem>.pqt`` into a hive partition, replacing a file of the same name."""
+        _validate_file_stem(file_stem)
         cache_control = _cache_control_for_table(table_name)
         base, value = table_name.split("/", 1)
         partition_key = HIVE_PARTITION_KEYS[base]
-        s3_key = f"{_CACHE_ROOT}/{_VERSION_FOLDER}/{base}/{partition_key}={value}/data_{chunk_idx:04d}.pqt"
+        s3_key = f"{_CACHE_ROOT}/{_VERSION_FOLDER}/{base}/{partition_key}={value}/{file_stem}.pqt"
         json_key = f"{_CACHE_ROOT}/{_VERSION_FOLDER}/{base}.json"
 
         parquet_buffer = io.BytesIO()
@@ -517,7 +528,7 @@ class S3Backend(Backend):
             CacheLogMessage(
                 backend="S3Backend",
                 table=table_name,
-                message=f"Stored chunk {chunk_idx} to s3://{self.bucket}/{s3_key}",
+                message=f"Stored partition file to s3://{self.bucket}/{s3_key}",
             ).to_json()
         )
         self._put_columns_sidecar(json_key, data, cache_control)
@@ -556,7 +567,7 @@ class S3Backend(Backend):
         if "/" in table_name:
             base, value = table_name.split("/", 1)
             partition_key = HIVE_PARTITION_KEYS[base]
-            s3_key = f"{_CACHE_ROOT}/{_VERSION_FOLDER}/{base}/{partition_key}={value}/data*.pqt"
+            s3_key = f"{_CACHE_ROOT}/{_VERSION_FOLDER}/{base}/{partition_key}={value}/*.pqt"
         else:
             s3_key = f"{_CACHE_ROOT}/{_VERSION_FOLDER}/{table_name}.pqt"
 
@@ -944,6 +955,11 @@ class MemoryBackend(Backend):
         """Append one chunk to the in-memory store for a partitioned table."""
         existing = self._store.get(table_name, pd.DataFrame())
         self._store[table_name] = pd.concat([existing, data], ignore_index=True) if not existing.empty else data.copy()
+
+    def write_partition_file(self, table_name: str, data: pd.DataFrame, file_stem: str) -> None:
+        """Append one named file's rows to the in-memory store for a partitioned table."""
+        _validate_file_stem(file_stem)
+        self.write_chunk(table_name, data, 0)
 
     def _read_multiple(self, table_names: list[str]) -> pd.DataFrame:
         """Fetch and merge multiple tables from memory."""

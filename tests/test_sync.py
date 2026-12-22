@@ -60,6 +60,7 @@ def _make_registry(basics_df=None, sessions_df=None):
         "behavior_curriculum": MagicMock(),
         "platform_qc": MagicMock(),
         "time_to_qc": MagicMock(),
+        "analysis_quality_control": MagicMock(),
         "storage_lens": MagicMock(),
         "record_consistency_results": MagicMock(),
         "record_consistency_checks": MagicMock(),
@@ -174,6 +175,24 @@ def test_fast_job_builds_all_fast_tables(mock_registry, mock_backend):
     # fast job never touches asset_basics or source_data (built by the asset_basics job)
     reg["asset_basics"].assert_not_called()
     reg["source_data"].assert_not_called()
+
+
+# --- analysis_qc job ---------------------------------------------------------
+
+
+@patch("biodata_cache.sync.BACKEND")
+@patch("biodata_cache.sync.TABLE_REGISTRY")
+def test_analysis_qc_job_builds_and_publishes(mock_registry, mock_backend):
+    reg = _make_registry()
+    mock_registry.__getitem__.side_effect = reg.__getitem__
+    mock_backend.get_location.return_value = "s3://bucket/path"
+
+    run_sync_job("analysis_qc")
+
+    reg["analysis_quality_control"].assert_called_once_with(force_update=True, return_df=False)
+    reg["asset_basics"].assert_not_called()
+    assert mock_backend.put_registry_fragment.call_args[0][0] == "analysis_quality_control"
+    assert "analysis_qc" in PARALLEL_JOBS
 
 
 # --- qc job ------------------------------------------------------------------

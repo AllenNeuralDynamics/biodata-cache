@@ -1,6 +1,7 @@
 """Cache-table helper modules and their registrations."""
 
 from biodata_cache.cache_table_helpers import (  # noqa: F401
+    analysis_qc,
     asset_basics,
     behavior_curriculum,
     cell_by_everything,

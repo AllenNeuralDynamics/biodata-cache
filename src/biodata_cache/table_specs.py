@@ -126,6 +126,15 @@ TABLE_SPECS = (
         sync_job="qc",
     ),
     TableSpec(
+        key="analysis_qc",
+        name="analysis_quality_control",
+        description="Quality control metrics from analysis records, one row per metric, partitioned by analysis collection",
+        table_type=CacheTableType.asset,
+        columns_factory="biodata_cache.cache_table_helpers.analysis_qc.analysis_qc_columns",
+        partition_key="analysis_collection",
+        sync_job="analysis_qc",
+    ),
+    TableSpec(
         key="qc_status",
         name="qc_status",
         description="Aggregated quality-control status by modality and stage, one row per QC-bearing asset",
